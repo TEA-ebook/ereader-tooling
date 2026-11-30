@@ -4,6 +4,7 @@
 # The type comes from the ticket labels (feature, bugfix, hotfix, refacto, misc),
 # then from the issue type. If neither matches, you pick it (fzf if available).
 # Then it offers to assign the ticket to you and move it to "In progress".
+# If another person is assigned, you override, keep them, or cancel.
 #
 # If wtp (https://github.com/satococoa/wtp) is installed, the branch is created
 # in a new worktree instead of being checked out in place. You pick the worktree
@@ -162,6 +163,7 @@ finish() {
 
 # Offer to take the ticket: assign it to me and move it to "In progress"
 ASSIGNEE_ID=$(echo "$RESPONSE" | python3 -c "import sys,json; a=json.load(sys.stdin)['fields'].get('assignee'); print(a['accountId'] if a else '')" 2>/dev/null)
+ASSIGNEE_NAME=$(echo "$RESPONSE" | python3 -c "import sys,json; a=json.load(sys.stdin)['fields'].get('assignee'); print(a.get('displayName', '') if a else '')" 2>/dev/null)
 STATUS=$(echo "$RESPONSE" | python3 -c "import sys,json; print(json.load(sys.stdin)['fields']['status']['name'])" 2>/dev/null)
 STATUS_LC=$(echo "$STATUS" | tr '[:upper:]' '[:lower:]')
 IN_PROGRESS_NAMES="in progress|en cours"
@@ -177,7 +179,20 @@ case "$ANSWER" in
   *) finish ;;
 esac
 
-if [ "$ASSIGNEE_ID" != "$MY_ACCOUNT_ID" ]; then
+# The ticket is assigned to another person: ask before taking it from them
+ASSIGN=1
+if [ "$ASSIGNEE_ID" = "$MY_ACCOUNT_ID" ]; then
+  ASSIGN=0
+elif [ -n "$ASSIGNEE_ID" ]; then
+  read -r -p "${ISSUE_KEY} is assigned to ${ASSIGNEE_NAME:-another person}. [o]verride, [d]on't assign, [C]ancel? " ANSWER </dev/tty
+  case "$ANSWER" in
+    [oO]*) ;;
+    [dD]*) ASSIGN=0 ;;
+    *) finish ;;
+  esac
+fi
+
+if [ "$ASSIGN" = 1 ]; then
   CODE=$(curl -s -o /dev/null -w "%{http_code}" -u "${JIRA_USER}:${JIRA_TOKEN}" -X PUT \
     -H "Content-Type: application/json" -d "{\"accountId\":\"${MY_ACCOUNT_ID}\"}" \
     "${BASE_URL}/rest/api/3/issue/${ISSUE_KEY}/assignee")
