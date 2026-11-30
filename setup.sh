@@ -13,6 +13,7 @@ SCRIPTS=(
   jira_log_bucket/jira_log_bucket.py
   poll/poll_ci.py
   open-jira-ticket/open-jira-ticket.sh
+  delete-merged-branches/delete_merged_branches.py
 )
 
 UNINSTALL=0

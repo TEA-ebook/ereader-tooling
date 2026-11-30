@@ -30,3 +30,4 @@ pre-commit run --all-files   # check every file
 - [jira_log_bucket](jira_log_bucket/) - Log time on a Jira ticket and decrement the remaining estimate of a bucket ticket.
 - [create-branch-from-jira](create-branch-from-jira/) - Create and check out a git branch named after a Jira ticket (`<type>/<PROJECT>-<id>-<summary>`).
 - [open-jira-ticket](open-jira-ticket/) - Open a Jira ticket of any project (`1234`, `LIS-1234`, `BNB-42`, browse URL) from the selected text or a prompt. Bind it to a keyboard shortcut.
+- [delete-merged-branches](delete-merged-branches/) - Propose to delete the local branches (and their worktrees) that are merged into `main`, also after a squash or rebase merge.
