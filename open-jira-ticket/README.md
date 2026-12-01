@@ -3,12 +3,14 @@
 Open a Jira ticket in the browser. Bind the script to a keyboard shortcut in your desktop environment.
 
 ```sh
-open-jira-ticket
+open-jira-ticket [--confirm]
 ```
 
 1. The script reads the selected text (X11 primary selection, with `xclip`).
 2. If the selection is not a ticket, a dialog asks for one. The script uses `zenity`, then `kdialog`, then `xterm`.
 3. The script opens `https://tea-ebook.atlassian.net/browse/<KEY>` in the browser.
+
+With `--confirm`, the script always shows the dialog and does not read the selected text. If the clipboard contains a ticket, the dialog shows its key. Press Enter to open it, or type a different ticket.
 
 Accepted input:
 
@@ -25,5 +27,5 @@ A bare number is a ticket of the `LIS` project (`DEFAULT_PROJECT` in the script)
 
 1. Run `./setup.sh` at the root of the repo.
 2. Open **System Settings > Shortcuts > Custom Shortcuts**.
-3. Add a **Command/URL** action with the command `open-jira-ticket` (or the full path to the script).
+3. Add a **Command/URL** action with the command `open-jira-ticket` (or the full path to the script). Add `--confirm` to always show the dialog.
 4. Set the trigger key, for example `Meta+Shift+A`.
