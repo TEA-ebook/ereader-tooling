@@ -624,6 +624,7 @@ def main():
 
     info(f"Watching build {BOLD}#{build_id}{RESET}")
 
+    build_url = f"https://dev.azure.com/{AZURE_ORG}/{AZURE_PROJECT}/_build/results?buildId={build_id}"
     start_epoch = time.time()
 
     while True:
@@ -661,6 +662,7 @@ def main():
         out.append(f"  By       {requested_by}")
         out.append(f"  Elapsed  {elapsed_fmt}")
         out.append(f"  Status   {status_icon(status, result)}")
+        out.append(f"  URL      {build_url}")
 
         if pr:
             out.append(f"  PR       {pr_state_line(pr)}")
@@ -725,9 +727,6 @@ def main():
         print("\n".join(out))
 
         if status == "completed":
-            build_url = f"https://dev.azure.com/{AZURE_ORG}/{AZURE_PROJECT}/_build/results?buildId={build_id}"
-            print(f"  {DIM}{build_url}{RESET}\n")
-
             if result in ("failed", "partiallySucceeded"):
                 dump_logs(build_id, timeline, True)
 

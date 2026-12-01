@@ -10,7 +10,7 @@ poll -C ~/qboo  # use another repo for branch/commit lookups
 poll -l         # browse task logs (fzf or menu) when the build completes
 ```
 
-While the build runs, type `l` + Enter to browse task logs. Failing task log tails are printed automatically. If `gh` is authenticated, the script also flags a conflicting or stale pull request.
+The status shows the URL of the build in Azure DevOps, so you can open it in a browser. While the build runs, type `l` + Enter to browse task logs. Failing task log tails are printed automatically. If `gh` is authenticated, the script also flags a conflicting or stale pull request.
 
 Requires Python 3 with `requests`, and these env vars:
 
