@@ -10,6 +10,7 @@ REPO_DIR=$(cd "$(dirname "$0")" && pwd)
 SCRIPTS=(
   create-branch-from-jira/create-branch.sh
   sn_switcher/sn_switcher.sh
+  userconf_switcher/userconf_switcher.sh
   jira_log_bucket/jira_log_bucket.py
   poll/poll_ci.py
   open-jira-ticket/open-jira-ticket.sh

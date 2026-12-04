@@ -25,6 +25,7 @@ pre-commit run --all-files   # check every file
 ## Tools
 
 - [sn_switcher](sn_switcher/) - Switch the device serial number in `~/qboo/private/prod/sn` from a list of named serials.
+- [userconf_switcher](userconf_switcher/) - Copy a `user.conf*` file from a list to `~/qboo/mnt/fat/user.conf`.
 - [poll](poll/) - Poll an Azure DevOps pipeline build until it completes.
 - [qt_doc_version_switcher](qt_doc_version_switcher/) - Userscript that redirects doc.qt.io pages to your preferred Qt version (6.8 by default) and adds a floating version switcher.
 - [github_headers_first](github_headers_first/) - Userscript that shows each C/C++ header before its source file in GitHub pull request and commit diffs.
