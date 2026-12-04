@@ -27,6 +27,7 @@ pre-commit run --all-files   # check every file
 - [sn_switcher](sn_switcher/) - Switch the device serial number in `~/qboo/private/prod/sn` from a list of named serials.
 - [poll](poll/) - Poll an Azure DevOps pipeline build until it completes.
 - [qt_doc_version_switcher](qt_doc_version_switcher/) - Userscript that redirects doc.qt.io pages to your preferred Qt version (6.8 by default) and adds a floating version switcher.
+- [github_headers_first](github_headers_first/) - Userscript that shows each C/C++ header before its source file in GitHub pull request and commit diffs.
 - [jira_log_bucket](jira_log_bucket/) - Log time on a Jira ticket and decrement the remaining estimate of a bucket ticket.
 - [create-branch-from-jira](create-branch-from-jira/) - Create and check out a git branch named after a Jira ticket (`<type>/<PROJECT>-<id>-<summary>`).
 - [open-jira-ticket](open-jira-ticket/) - Open a Jira ticket of any project (`1234`, `LIS-1234`, `BNB-42`, browse URL) from the selected text or a prompt. Bind it to a keyboard shortcut.
