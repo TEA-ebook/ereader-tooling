@@ -15,6 +15,7 @@ SCRIPTS=(
   poll/poll_ci.py
   open-jira-ticket/open-jira-ticket.sh
   delete-merged-branches/delete_merged_branches.py
+  azure-artifact/azure-artifact.py
 )
 
 UNINSTALL=0
