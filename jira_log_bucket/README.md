@@ -38,7 +38,7 @@ Choice [1-3, empty = keep Feature]: 1
 Bucket ticket (empty = LIS-42):
   LIS-42 "Bucket bugs November" (12h remaining)
 Duration (1h, 30m, 1h30m, 1.5): 1h
-Day of the work (YYYY-MM-DD, empty = today):
+Day of the work (YYYY-MM-DD, empty = today): 2026-11-09
 End time of the work today (HH:MM, empty = now): 16:30
 Comment (empty = none): Investigate crash
 
@@ -52,6 +52,7 @@ Done
 
 - The script shows each ticket title as soon as you enter it.
 - If an answer is invalid, the script asks the question again.
+- The day and end time questions start with today and the current time in the input. Press Enter to keep the value, or edit it.
 - The script shows the track rules and asks for the track of the bug ticket. Press Enter to keep the current track.
 - You must confirm with `y` before the script writes to Jira.
 - The script refuses an epic as the bug ticket. Time is never logged on an epic.

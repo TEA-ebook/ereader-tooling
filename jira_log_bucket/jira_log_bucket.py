@@ -23,6 +23,8 @@ Usage:
   The comment is asked only if bug, bucket or duration is missing. The end time
   is asked if bug, bucket or duration is missing, or if the day is in the past
   and --at is not given. The track is asked if -t is not given.
+  The day and end time questions start with today and the current time in
+  the input: press Enter to keep them, or edit them.
   The ticket titles are shown as soon as they are known, and you must confirm
   before anything is written to Jira.
 
@@ -56,6 +58,11 @@ import re
 import sys
 import urllib.error
 import urllib.request
+
+try:
+    import readline  # line editing in input(), and an editable default answer
+except ImportError:
+    readline = None
 
 BASE_URL = "https://tea-ebook.atlassian.net"
 PROJECT_PREFIX = "LIS"
@@ -168,18 +175,25 @@ def fmt_duration(seconds):
     return f"{sign}{h}h" if h else f"{sign}{m}m"
 
 
-def read_line(prompt):
+def read_line(prompt, prefill=""):
+    """Read a line; prefill is put in the input, ready to edit (needs readline and a terminal)."""
+    if prefill and readline and sys.stdin.isatty():
+        readline.set_startup_hook(lambda: readline.insert_text(prefill))
     try:
         return input(prompt)
     except (EOFError, KeyboardInterrupt):
         print("\nAborted: nothing changed")
         sys.exit(1)
+    finally:
+        if readline:
+            readline.set_startup_hook()
 
 
-def ask(prompt, parse, initial=None):
+def ask(prompt, parse, initial=None, prefill=""):
     """Ask until parse() accepts the answer; parse raises ValueError to ask again.
 
-    If initial (a command line value) is given, try it first and only ask if it is invalid."""
+    If initial (a command line value) is given, try it first and only ask if it is invalid.
+    prefill is put in the input at each question, ready to edit."""
     if initial is not None:
         try:
             return parse(initial)
@@ -187,7 +201,7 @@ def ask(prompt, parse, initial=None):
             print(f"  {e}", file=sys.stderr)
     while True:
         try:
-            return parse(read_line(prompt))
+            return parse(read_line(prompt, prefill))
         except ValueError as e:
             print(f"  {e}", file=sys.stderr)
 
@@ -442,7 +456,11 @@ def main():
     bucket_key, bucket = ask_bucket(args.bucket, args.force)
     duration = ask_duration(bug_key, already_spent, args.duration)
     if not args.now and args.date is None:
-        day = ask("Day of the work (YYYY-MM-DD, empty = today): ", work_day)
+        day = ask(
+            "Day of the work (YYYY-MM-DD, empty = today): ",
+            work_day,
+            prefill=datetime.date.today().isoformat(),
+        )
     if args.now:
         at = ""
     elif args.at is not None or interactive or day is not None:
@@ -450,12 +468,18 @@ def main():
     else:
         at = ""
     if day is None:
-        end = ask("End time of the work today (HH:MM, empty = now): ", end_time, at)
+        end = ask(
+            "End time of the work today (HH:MM, empty = now): ",
+            end_time,
+            at,
+            prefill=f"{datetime.datetime.now():%H:%M}",
+        )
     else:
         end = ask(
             f"End time of the work on {day} (HH:MM): ",
             lambda value: end_time(value, day),
             at,
+            prefill=f"{datetime.datetime.now():%H:%M}",
         )
     if args.comment is not None or not interactive:
         comment = (args.comment or "").strip()
