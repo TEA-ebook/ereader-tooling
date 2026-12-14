@@ -18,7 +18,7 @@ Create `JIRA_TOKEN` with "Create API token", not with "Create API token with sco
 Jira rejects a scoped token on `tea-ebook.atlassian.net` with HTTP 401 (`Client must be authenticated to access this resource`).
 The token has the permissions of your Jira account.
 
-Options: `-t`/`--track` (`Maintenance`, `Feature`, `Service` or `1`-`3`), `--now` (the work ends now), `--date YYYY-MM-DD`, `--at HH:MM`, `-m COMMENT`, `-n` (dry run), `-f` (accept a bucket title that does not start with "Bucket"), `-y` (do not ask for the final confirmation).
+Options: `-t`/`--track` (`Maintenance`, `Feature`, `Service` or `1`-`3`), `--now` (the work ends now), `--date YYYY-MM-DD`, `--at HH:MM`, `-m COMMENT`, `-n` (dry run), `-f` (accept a bucket title that does not start with "Bucket" or "[URGENCE]"), `-y` (do not ask for the final confirmation).
 If you do not give `--now` or `--date`, the script asks for the day of the work. Press Enter to use today.
 You cannot use `--now` with `--date` or `--at`.
 If you give bug, bucket and duration on the command line, the script does not ask for the comment. The default comment is none.
@@ -57,7 +57,7 @@ Done
 - The script refuses an epic as the bug ticket. Time is never logged on an epic.
 - The total time logged on the bug ticket (existing worklogs + this one) cannot exceed 10h.
 - The script saves the last bucket ticket in `~/.local/state/jira_log_bucket/last_bucket` (or `$XDG_STATE_HOME/jira_log_bucket/last_bucket`). Press Enter at the bucket question to use it again.
-- If the bucket ticket title does not start with "Bucket", the script asks if you want to use it anyway. Use `-f` to skip this question.
+- If the bucket ticket title does not start with "Bucket" or "[URGENCE]", the script asks if you want to use it anyway. Use `-f` to skip this question. The script ignores the case of the prefix.
 - If a command line value is invalid, the script shows the error and asks for that value.
 - Tickets: `1234`, `LIS-1234` or a full browse URL.
 - Duration: `1h`, `30m`, `1h30m`, or a number of hours (`1.5`).

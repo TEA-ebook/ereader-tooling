@@ -15,6 +15,7 @@ Usage:
   -m         worklog comment
   -n         dry run: print what would be done, change nothing
   -f         allow a bucket ticket whose title does not start with "Bucket"
+             or "[URGENCE]"
   -y         do not ask for the final confirmation
 
   Each value missing from the command line is asked interactively; an invalid
@@ -25,8 +26,8 @@ Usage:
   The ticket titles are shown as soon as they are known, and you must confirm
   before anything is written to Jira.
 
-  If the bucket title does not start with "Bucket", you must confirm that
-  you want to use it anyway (or pass -f).
+  If the bucket title does not start with "Bucket" or "[URGENCE]" (any case),
+  you must confirm that you want to use it anyway (or pass -f).
 
   The last bucket used is saved in $XDG_STATE_HOME/jira_log_bucket/last_bucket
   (default ~/.local/state/...). Press Enter at the bucket question to use it again.
@@ -64,6 +65,9 @@ TOKEN_HELP = f"""
     {TOKEN_URL}"""
 MAX_TICKET_SECONDS = 10 * 3600
 TRACK_FIELD = "customfield_11912"
+# A bucket title starts with one of these (case-insensitive); -f accepts any other title
+BUCKET_PREFIXES = ("Bucket", "[URGENCE]")
+BUCKET_PREFIXES_TEXT = " or ".join(f'"{p}"' for p in BUCKET_PREFIXES)
 STATE_FILE = os.path.join(
     os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
     "jira_log_bucket",
@@ -334,14 +338,15 @@ def ask_bucket(initial=None, force=False):
             else f"{fmt_duration(remaining)} remaining"
         )
         print(f'  {key} "{title}" ({left})')
-        if not title.strip().lower().startswith("bucket"):
+        prefixes = tuple(p.lower() for p in BUCKET_PREFIXES)
+        if not title.strip().lower().startswith(prefixes):
             if force:
                 print(
-                    '  Warning: this title does not start with "Bucket" (forced)',
+                    f"  Warning: this title does not start with {BUCKET_PREFIXES_TEXT} (forced)",
                     file=sys.stderr,
                 )
             elif not confirm(
-                '  This title does not start with "Bucket". Use it anyway?'
+                f"  This title does not start with {BUCKET_PREFIXES_TEXT}. Use it anyway?"
             ):
                 raise ValueError("enter another bucket ticket")
         return key, issue
@@ -395,7 +400,7 @@ def main():
         "-f",
         "--force",
         action="store_true",
-        help='allow a bucket whose title does not start with "Bucket"',
+        help=f"allow a bucket whose title does not start with {BUCKET_PREFIXES_TEXT}",
     )
     parser.add_argument(
         "-y", "--yes", action="store_true", help="do not ask for the final confirmation"
