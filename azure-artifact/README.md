@@ -25,6 +25,8 @@ The script writes each file into the output folder (default: `.`) with the name 
 
 Run `az login` once. The script gets its token from the Azure CLI session.
 
+The `tea-ebook` organization is in another Entra tenant than the Vivlio accounts. The script asks `az` for a token in the tenant of the organization. If `az` has no session in that tenant, the script shows the command to run, for example `az login --tenant 8c7da6f6-3293-4d33-9f88-2c5424d800f7`. If the error continues, open the organization once in a browser to sign in.
+
 The script uses the organization and the project of `az devops configure --defaults`. If they are not set, it uses the `tea-ebook` organization and the `Qboo` project.
 
 Requires Python 3 (standard library only) and the Azure CLI (`az`). `fzf` is optional.

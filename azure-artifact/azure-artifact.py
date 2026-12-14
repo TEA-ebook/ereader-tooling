@@ -16,9 +16,11 @@ Non-interactive use:
     azure-artifact --run-id 126413 -a qboo-image-vivlio-one.mender --list
     azure-artifact -r 126413 -a qboo-image-vivlio-one.mender -f data.ext4
 
-Authentication uses the Azure CLI session: run `az login` once. The
-organization and project come from `az devops configure --defaults`, else are
-tea-ebook and Qboo.
+Authentication uses the Azure CLI session. The organization can be in another
+Entra tenant than your default `az login`: the script asks `az` for a token in
+the tenant of the organization, and prints the `az login --tenant <id>` command
+to run once when `az` has no session there. The organization and project come
+from `az devops configure --defaults`, else are tea-ebook and Qboo.
 
 Requires Python 3 (standard library only) and the Azure CLI (`az`). `fzf` is
 optional: without it, the choices are a numbered menu.
@@ -83,46 +85,81 @@ def az_defaults():
     return org.rstrip("/"), project
 
 
-@functools.lru_cache(maxsize=1)
-def auth_header():
+@functools.cache
+def org_tenant(org):
+    """Returns the Entra tenant id of the organization, or None.
+
+    Azure DevOps sends it in the `x-vss-resourcetenant` header, also on the
+    error answer to a request without credentials.
+    """
+    req = urllib.request.Request(f"{org}/_apis/connectionData", method="HEAD")
+    try:
+        with urllib.request.urlopen(req, timeout=15) as response:
+            headers = response.headers
+    except urllib.error.HTTPError as exc:
+        headers = exc.headers
+    except OSError:
+        return None
+    tenant = headers.get("x-vss-resourcetenant", "")
+    # An all-zero id means that the organization is not in a tenant.
+    return tenant if tenant.strip("0-") else None
+
+
+def login_hint(org):
+    tenant = org_tenant(org)
+    return f"az login --tenant {tenant}" if tenant else "az login"
+
+
+@functools.cache
+def auth_header(org):
+    command = ["az", "account", "get-access-token", "--resource", ADO_RESOURCE]
+    if org_tenant(org):
+        command += ["--tenant", org_tenant(org)]
+    command += ["--query", "accessToken", "-o", "tsv"]
     try:
         token = subprocess.run(
-            [
-                "az",
-                "account",
-                "get-access-token",
-                "--resource",
-                ADO_RESOURCE,
-                "--query",
-                "accessToken",
-                "-o",
-                "tsv",
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
+            command, capture_output=True, text=True, check=True
         ).stdout.strip()
     except FileNotFoundError:
         fail("`az` not found. Install the Azure CLI.")
     except subprocess.CalledProcessError as exc:
-        fail(f"could not get a token ({exc.stderr.strip()}). Run `az login`.")
+        reason = (exc.stderr.strip().splitlines() or ["unknown error"])[0]
+        fail(f"`az` gives no token for {org} ({reason})\nRun: {login_hint(org)}")
     return f"Bearer {token}"
 
 
-def request(url, params=None):
+def http_error_message(exc):
+    """Returns the short reason of an HTTP error: no JSON or HTML dump."""
+    body = exc.read()[:4096].decode("utf-8", "replace").strip()
+    try:
+        return json.loads(body)["message"]
+    except (ValueError, KeyError, TypeError):
+        pass
+    title = re.search(r"<title>(.*?)</title>", body, re.I | re.S)
+    if title:
+        return " ".join(title.group(1).split())
+    return (body.splitlines() or [exc.reason])[0][:200]
+
+
+def request(org, url, params=None):
     if params:
         sep = "&" if "?" in url else "?"
         url = f"{url}{sep}{urllib.parse.urlencode(params)}"
-    req = urllib.request.Request(url, headers={"Authorization": auth_header()})
+    req = urllib.request.Request(url, headers={"Authorization": auth_header(org)})
     try:
         return urllib.request.urlopen(req)
     except urllib.error.HTTPError as exc:
-        detail = exc.read()[:200].decode("utf-8", "replace").strip()
-        fail(f"HTTP {exc.code} on {url}\n{detail}")
+        message = f"HTTP {exc.code} on {url.split('?')[0]}: {http_error_message(exc)}"
+        if exc.code in (401, 403):
+            message += (
+                f"\nYour `az` session has no access to {org}. Run: {login_hint(org)}"
+                f"\nIf the error continues, open {org} once in a browser to sign in."
+            )
+        fail(message)
 
 
-def api(url, params=None):
-    with request(url, params) as response:
+def api(org, url, params=None):
+    with request(org, url, params) as response:
         return json.load(response)
 
 
@@ -133,7 +170,7 @@ def api(url, params=None):
 
 def find_pipeline(org, project, wanted):
     definitions = api(
-        f"{org}/{project}/_apis/build/definitions", {"api-version": "7.0"}
+        org, f"{org}/{project}/_apis/build/definitions", {"api-version": "7.0"}
     )["value"]
     if wanted.isdigit():
         match = [d for d in definitions if d["id"] == int(wanted)]
@@ -157,12 +194,14 @@ def list_runs(org, project, definition_id, top, branch=None):
         params["branchName"] = (
             branch if branch.startswith("refs/") else f"refs/heads/{branch}"
         )
-    return api(f"{org}/{project}/_apis/build/builds", params)["value"]
+    return api(org, f"{org}/{project}/_apis/build/builds", params)["value"]
 
 
 def list_artifacts(org, project, run_id):
     return api(
-        f"{org}/{project}/_apis/build/builds/{run_id}/artifacts", {"api-version": "7.0"}
+        org,
+        f"{org}/{project}/_apis/build/builds/{run_id}/artifacts",
+        {"api-version": "7.0"},
     )["value"]
 
 
@@ -177,6 +216,7 @@ def container_files(org, artifact):
         fail(f"cannot read container id from {artifact['resource']['data']!r}")
     container_id, root = match.group(1), match.group(2)
     items = api(
+        org,
         f"{org}/_apis/resources/Containers/{container_id}",
         {"itemPath": root, "isShallow": "false", "api-version": "4.1-preview.4"},
     )["value"]
@@ -201,7 +241,7 @@ def run_label(run):
 # --------------------------------------------------------------------------- #
 
 
-def download(url, dest, expected_size=0):
+def download(org, url, dest, expected_size=0):
     """Streams `url` into `dest`, decompressing the gzip transfer encoding.
 
     The container API serves stored files with `Content-Encoding: gzip` even
@@ -209,7 +249,7 @@ def download(url, dest, expected_size=0):
     """
     os.makedirs(os.path.dirname(os.path.abspath(dest)) or ".", exist_ok=True)
     partial = f"{dest}.part"
-    with request(url) as response:
+    with request(org, url) as response:
         gzipped = response.headers.get("Content-Encoding", "") == "gzip"
         # 16 + MAX_WBITS tells zlib to expect a gzip header.
         decompressor = zlib.decompressobj(16 + zlib.MAX_WBITS) if gzipped else None
@@ -505,7 +545,7 @@ def main():
         if not dest:
             return
         print(f"\nDownloading {artifact['name']} as {dest}", flush=True)
-        download(artifact["resource"]["downloadUrl"], dest)
+        download(org, artifact["resource"]["downloadUrl"], dest)
         return
 
     files = container_files(org, artifact)
@@ -550,7 +590,7 @@ def main():
         flush=True,
     )
     for item, dest in jobs:
-        download(item["contentLocation"], dest, item["fileLength"])
+        download(org, item["contentLocation"], dest, item["fileLength"])
 
 
 if __name__ == "__main__":
