@@ -14,6 +14,10 @@ jira_log_bucket LIS-123 LIS-42 1h --date 2026-11-24 --at 16:30 -t Maintenance -m
 jira_log_bucket 123 42 45m --now -n
 ```
 
+Create `JIRA_TOKEN` with "Create API token", not with "Create API token with scopes".
+Jira rejects a scoped token on `tea-ebook.atlassian.net` with HTTP 401 (`Client must be authenticated to access this resource`).
+The token has the permissions of your Jira account.
+
 Options: `-t`/`--track` (`Maintenance`, `Feature`, `Service` or `1`-`3`), `--now` (the work ends now), `--date YYYY-MM-DD`, `--at HH:MM`, `-m COMMENT`, `-n` (dry run), `-f` (accept a bucket title that does not start with "Bucket"), `-y` (do not ask for the final confirmation).
 If you do not give `--now` or `--date`, the script asks for the day of the work. Press Enter to use today.
 You cannot use `--now` with `--date` or `--at`.
@@ -34,7 +38,7 @@ Choice [1-3, empty = keep Feature]: 1
 Bucket ticket (empty = LIS-42):
   LIS-42 "Bucket bugs November" (12h remaining)
 Duration (1h, 30m, 1h30m, 1.5): 1h
-Day of the work (YYYY-MM-DD, empty = today): 
+Day of the work (YYYY-MM-DD, empty = today):
 End time of the work today (HH:MM, empty = now): 16:30
 Comment (empty = none): Investigate crash
 

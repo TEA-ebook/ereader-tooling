@@ -39,8 +39,11 @@ Usage:
 
 Required env vars:
   JIRA_USER   your Atlassian account email
-  JIRA_TOKEN  your Atlassian API token
-              (https://id.atlassian.com/manage-profile/security/api-tokens)
+  JIRA_TOKEN  your Atlassian API token, created with "Create API token"
+              (https://id.atlassian.com/manage-profile/security/api-tokens).
+              A token created with "Create API token with scopes" does not
+              work: Jira rejects it on tea-ebook.atlassian.net with HTTP 401.
+              The token has the permissions of your Jira account.
 """
 
 import argparse
@@ -56,6 +59,9 @@ import urllib.request
 BASE_URL = "https://tea-ebook.atlassian.net"
 PROJECT_PREFIX = "LIS"
 TOKEN_URL = "https://id.atlassian.com/manage-profile/security/api-tokens"
+TOKEN_HELP = f"""
+  Create a token with "Create API token" (not "with scopes") at:
+    {TOKEN_URL}"""
 MAX_TICKET_SECONDS = 10 * 3600
 TRACK_FIELD = "customfield_11912"
 STATE_FILE = os.path.join(
@@ -73,8 +79,22 @@ TRACKS = [
 ]
 
 
+# Color only on a terminal, and never if NO_COLOR is set (https://no-color.org)
+if sys.stderr.isatty() and not os.environ.get("NO_COLOR"):
+    RED, BOLD, RESET = "\033[1;31m", "\033[1m", "\033[0m"
+else:
+    RED = BOLD = RESET = ""
+
+
+class JiraError(RuntimeError):
+    def __init__(self, method, path, status, detail):
+        super().__init__(f"{method} {path} failed (HTTP {status}): {detail}")
+        self.status = status
+        self.detail = detail
+
+
 def die(msg):
-    print(f"Error: {msg}", file=sys.stderr)
+    print(f"{RED}Error:{RESET} {msg}", file=sys.stderr)
     sys.exit(1)
 
 
@@ -203,9 +223,7 @@ def jira(method, path, body=None):
             )
         except ValueError:
             pass
-        raise RuntimeError(
-            f"{method} {path} failed (HTTP {e.code}): {detail}"
-        ) from None
+        raise JiraError(method, path, e.code, detail) from None
 
 
 def fetch_issue(value, fields="summary,timetracking"):
@@ -385,7 +403,7 @@ def main():
     args = parser.parse_args()
 
     if not os.environ.get("JIRA_USER") or not os.environ.get("JIRA_TOKEN"):
-        die(f"JIRA_USER and JIRA_TOKEN must be set\nCreate a token at {TOKEN_URL}")
+        die(f"{BOLD}JIRA_USER and JIRA_TOKEN must be set{RESET}\n{TOKEN_HELP}")
 
     if args.now and (args.date is not None or args.at is not None):
         die("--now cannot be used with --date or --at")
@@ -399,9 +417,15 @@ def main():
     # Jira answers 404 for unauthenticated issue requests, so check the credentials first
     try:
         jira("GET", "/rest/api/3/myself")
-    except RuntimeError as e:
+    except JiraError as e:
         die(
-            f"Jira authentication failed; check JIRA_USER and JIRA_TOKEN\n{e}\nCreate a new token at {TOKEN_URL}"
+            f"{BOLD}Jira authentication failed (HTTP {e.status}){RESET}\n"
+            f"  Jira says: {e.detail}\n"
+            "\n"
+            "  Check JIRA_USER and JIRA_TOKEN. The token can be:\n"
+            "    - wrong, expired or revoked\n"
+            '    - created with "Create API token with scopes": this site rejects it\n'
+            f"{TOKEN_HELP}"
         )
 
     # With bug, bucket and duration on the command line, -m (and --at for today) keep their defaults
