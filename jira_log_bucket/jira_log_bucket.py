@@ -15,6 +15,7 @@ Usage:
   -m         worklog comment
   -n         dry run: print what would be done, change nothing
   -f         allow a bucket ticket whose title does not start with "Bucket"
+             or "[URGENCE]"
   -y         do not ask for the final confirmation
 
   Each value missing from the command line is asked interactively; an invalid
@@ -22,11 +23,13 @@ Usage:
   The comment is asked only if bug, bucket or duration is missing. The end time
   is asked if bug, bucket or duration is missing, or if the day is in the past
   and --at is not given. The track is asked if -t is not given.
+  The day and end time questions start with today and the current time in
+  the input: press Enter to keep them, or edit them.
   The ticket titles are shown as soon as they are known, and you must confirm
   before anything is written to Jira.
 
-  If the bucket title does not start with "Bucket", you must confirm that
-  you want to use it anyway (or pass -f).
+  If the bucket title does not start with "Bucket" or "[URGENCE]" (any case),
+  you must confirm that you want to use it anyway (or pass -f).
 
   The last bucket used is saved in $XDG_STATE_HOME/jira_log_bucket/last_bucket
   (default ~/.local/state/...). Press Enter at the bucket question to use it again.
@@ -39,8 +42,11 @@ Usage:
 
 Required env vars:
   JIRA_USER   your Atlassian account email
-  JIRA_TOKEN  your Atlassian API token
-              (https://id.atlassian.com/manage-profile/security/api-tokens)
+  JIRA_TOKEN  your Atlassian API token, created with "Create API token"
+              (https://id.atlassian.com/manage-profile/security/api-tokens).
+              A token created with "Create API token with scopes" does not
+              work: Jira rejects it on tea-ebook.atlassian.net with HTTP 401.
+              The token has the permissions of your Jira account.
 """
 
 import argparse
@@ -53,11 +59,22 @@ import sys
 import urllib.error
 import urllib.request
 
+try:
+    import readline  # line editing in input(), and an editable default answer
+except ImportError:
+    readline = None
+
 BASE_URL = "https://tea-ebook.atlassian.net"
 PROJECT_PREFIX = "LIS"
 TOKEN_URL = "https://id.atlassian.com/manage-profile/security/api-tokens"
+TOKEN_HELP = f"""
+  Create a token with "Create API token" (not "with scopes") at:
+    {TOKEN_URL}"""
 MAX_TICKET_SECONDS = 10 * 3600
 TRACK_FIELD = "customfield_11912"
+# A bucket title starts with one of these (case-insensitive); -f accepts any other title
+BUCKET_PREFIXES = ("Bucket", "[URGENCE]")
+BUCKET_PREFIXES_TEXT = " or ".join(f'"{p}"' for p in BUCKET_PREFIXES)
 STATE_FILE = os.path.join(
     os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
     "jira_log_bucket",
@@ -73,8 +90,22 @@ TRACKS = [
 ]
 
 
+# Color only on a terminal, and never if NO_COLOR is set (https://no-color.org)
+if sys.stderr.isatty() and not os.environ.get("NO_COLOR"):
+    RED, BOLD, RESET = "\033[1;31m", "\033[1m", "\033[0m"
+else:
+    RED = BOLD = RESET = ""
+
+
+class JiraError(RuntimeError):
+    def __init__(self, method, path, status, detail):
+        super().__init__(f"{method} {path} failed (HTTP {status}): {detail}")
+        self.status = status
+        self.detail = detail
+
+
 def die(msg):
-    print(f"Error: {msg}", file=sys.stderr)
+    print(f"{RED}Error:{RESET} {msg}", file=sys.stderr)
     sys.exit(1)
 
 
@@ -144,18 +175,25 @@ def fmt_duration(seconds):
     return f"{sign}{h}h" if h else f"{sign}{m}m"
 
 
-def read_line(prompt):
+def read_line(prompt, prefill=""):
+    """Read a line; prefill is put in the input, ready to edit (needs readline and a terminal)."""
+    if prefill and readline and sys.stdin.isatty():
+        readline.set_startup_hook(lambda: readline.insert_text(prefill))
     try:
         return input(prompt)
     except (EOFError, KeyboardInterrupt):
         print("\nAborted: nothing changed")
         sys.exit(1)
+    finally:
+        if readline:
+            readline.set_startup_hook()
 
 
-def ask(prompt, parse, initial=None):
+def ask(prompt, parse, initial=None, prefill=""):
     """Ask until parse() accepts the answer; parse raises ValueError to ask again.
 
-    If initial (a command line value) is given, try it first and only ask if it is invalid."""
+    If initial (a command line value) is given, try it first and only ask if it is invalid.
+    prefill is put in the input at each question, ready to edit."""
     if initial is not None:
         try:
             return parse(initial)
@@ -163,7 +201,7 @@ def ask(prompt, parse, initial=None):
             print(f"  {e}", file=sys.stderr)
     while True:
         try:
-            return parse(read_line(prompt))
+            return parse(read_line(prompt, prefill))
         except ValueError as e:
             print(f"  {e}", file=sys.stderr)
 
@@ -203,9 +241,7 @@ def jira(method, path, body=None):
             )
         except ValueError:
             pass
-        raise RuntimeError(
-            f"{method} {path} failed (HTTP {e.code}): {detail}"
-        ) from None
+        raise JiraError(method, path, e.code, detail) from None
 
 
 def fetch_issue(value, fields="summary,timetracking"):
@@ -316,14 +352,15 @@ def ask_bucket(initial=None, force=False):
             else f"{fmt_duration(remaining)} remaining"
         )
         print(f'  {key} "{title}" ({left})')
-        if not title.strip().lower().startswith("bucket"):
+        prefixes = tuple(p.lower() for p in BUCKET_PREFIXES)
+        if not title.strip().lower().startswith(prefixes):
             if force:
                 print(
-                    '  Warning: this title does not start with "Bucket" (forced)',
+                    f"  Warning: this title does not start with {BUCKET_PREFIXES_TEXT} (forced)",
                     file=sys.stderr,
                 )
             elif not confirm(
-                '  This title does not start with "Bucket". Use it anyway?'
+                f"  This title does not start with {BUCKET_PREFIXES_TEXT}. Use it anyway?"
             ):
                 raise ValueError("enter another bucket ticket")
         return key, issue
@@ -377,7 +414,7 @@ def main():
         "-f",
         "--force",
         action="store_true",
-        help='allow a bucket whose title does not start with "Bucket"',
+        help=f"allow a bucket whose title does not start with {BUCKET_PREFIXES_TEXT}",
     )
     parser.add_argument(
         "-y", "--yes", action="store_true", help="do not ask for the final confirmation"
@@ -385,7 +422,7 @@ def main():
     args = parser.parse_args()
 
     if not os.environ.get("JIRA_USER") or not os.environ.get("JIRA_TOKEN"):
-        die(f"JIRA_USER and JIRA_TOKEN must be set\nCreate a token at {TOKEN_URL}")
+        die(f"{BOLD}JIRA_USER and JIRA_TOKEN must be set{RESET}\n{TOKEN_HELP}")
 
     if args.now and (args.date is not None or args.at is not None):
         die("--now cannot be used with --date or --at")
@@ -399,9 +436,15 @@ def main():
     # Jira answers 404 for unauthenticated issue requests, so check the credentials first
     try:
         jira("GET", "/rest/api/3/myself")
-    except RuntimeError as e:
+    except JiraError as e:
         die(
-            f"Jira authentication failed; check JIRA_USER and JIRA_TOKEN\n{e}\nCreate a new token at {TOKEN_URL}"
+            f"{BOLD}Jira authentication failed (HTTP {e.status}){RESET}\n"
+            f"  Jira says: {e.detail}\n"
+            "\n"
+            "  Check JIRA_USER and JIRA_TOKEN. The token can be:\n"
+            "    - wrong, expired or revoked\n"
+            '    - created with "Create API token with scopes": this site rejects it\n'
+            f"{TOKEN_HELP}"
         )
 
     # With bug, bucket and duration on the command line, -m (and --at for today) keep their defaults
@@ -413,7 +456,11 @@ def main():
     bucket_key, bucket = ask_bucket(args.bucket, args.force)
     duration = ask_duration(bug_key, already_spent, args.duration)
     if not args.now and args.date is None:
-        day = ask("Day of the work (YYYY-MM-DD, empty = today): ", work_day)
+        day = ask(
+            "Day of the work (YYYY-MM-DD, empty = today): ",
+            work_day,
+            prefill=datetime.date.today().isoformat(),
+        )
     if args.now:
         at = ""
     elif args.at is not None or interactive or day is not None:
@@ -421,12 +468,18 @@ def main():
     else:
         at = ""
     if day is None:
-        end = ask("End time of the work today (HH:MM, empty = now): ", end_time, at)
+        end = ask(
+            "End time of the work today (HH:MM, empty = now): ",
+            end_time,
+            at,
+            prefill=f"{datetime.datetime.now():%H:%M}",
+        )
     else:
         end = ask(
             f"End time of the work on {day} (HH:MM): ",
             lambda value: end_time(value, day),
             at,
+            prefill=f"{datetime.datetime.now():%H:%M}",
         )
     if args.comment is not None or not interactive:
         comment = (args.comment or "").strip()
