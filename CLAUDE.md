@@ -8,7 +8,9 @@ Personal command-line tools shared with the e-reader team (Vivlio / TEA-ebook). 
 
 ## Install and run
 
-`setup.sh` symlinks each script into a folder in `PATH` (default `~/.local/bin`). Each link has the name of the tool folder, not the script name. Run `./setup.sh -u` to remove the links.
+`setup.sh` installs each script into a folder in `PATH` (default `~/.local/bin`), with the name of the tool folder, not the script name. Shell scripts get a symlink. Python scripts get a wrapper script that runs them with the repo venv (`.venv`), so a venv active in the current folder does not matter. `setup.sh` requires uv and runs `uv sync --locked` to make `.venv`. Run `./setup.sh -u` to remove the links and wrappers.
+
+Python dependencies are managed with uv only (`pyproject.toml` and `uv.lock`, no `requirements.txt`). To add one, run `uv add <package>`, then `./setup.sh` again.
 
 When you add a tool, add its script path to the `SCRIPTS` array in `setup.sh` and a line to the tool list in the root `README.md`.
 
