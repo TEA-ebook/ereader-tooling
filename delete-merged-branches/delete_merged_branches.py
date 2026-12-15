@@ -34,6 +34,10 @@ This step is skipped when JIRA_USER or JIRA_TOKEN is not set:
   JIRA_USER   your Atlassian account email
   JIRA_TOKEN  your Atlassian API token
               (https://id.atlassian.com/manage-profile/security/api-tokens)
+
+The output has colors when it goes to a terminal:
+  NO_COLOR=1  do not use colors
+  NERD_FONT=1 add Nerd Font icons (your terminal font must be a Nerd Font)
 """
 
 import base64
@@ -56,6 +60,46 @@ JIRA_URL = "https://tea-ebook.atlassian.net"
 TO_ACCEPT = "10524"
 BEFORE_TO_ACCEPT = {"3", "10589"}  # In Progress, Code Review
 ISSUE_KEY = re.compile(r"(?<![A-Za-z0-9])([A-Z][A-Z0-9_]*-[0-9]+)(?![0-9])")
+
+COLOR = (
+    sys.stdout.isatty()
+    and not os.environ.get("NO_COLOR")
+    and os.environ.get("TERM") != "dumb"
+)
+ICONS = os.environ.get("NERD_FONT") == "1"
+# Most Nerd Font icons are drawn wider than one cell: add two spaces after them
+ICON_WIDTH = 3 if ICONS else 0
+BOLD, DIM, RED, GREEN, YELLOW, BLUE, CYAN = "1", "2", "31", "32", "33", "34", "36"
+ICON = {
+    "fetch": "",  # nf-fa-cloud_download
+    "branch": "",  # nf-dev-git_branch
+    "merged": "",  # nf-dev-git_merge
+    "pr": "",  # nf-oct-git_pull_request
+    "warn": "",  # nf-fa-warning
+    "worktree": "",  # nf-fa-folder
+    "ask": "",  # nf-fa-question_circle
+    "deleted": "",  # nf-fa-trash
+    "kept": "",  # nf-fa-minus_circle
+    "jira": "",  # nf-dev-jira
+    "ok": "",  # nf-fa-check
+}
+
+
+def style(text, *codes):
+    if not COLOR or not codes:
+        return text
+    return f"\033[{';'.join(codes)}m{text}\033[0m"
+
+
+def icon(name, *codes):
+    """Return the icon and a space, or an empty string without icons."""
+    return style(ICON[name], *codes) + "  " if ICONS else ""
+
+
+def warn(message):
+    print(
+        f"{icon('warn', YELLOW)}{style('Warning:', YELLOW)} {message}", file=sys.stderr
+    )
 
 
 def git(*args, check=True):
@@ -210,8 +254,6 @@ def candidates(base, prs):
             if track != "[gone]":
                 continue
             reason, default = "upstream gone, NOT merged", False
-        if folder:
-            reason += f", worktree {folder}"
         found.append(
             {
                 "branch": branch,
@@ -225,15 +267,60 @@ def candidates(base, prs):
     return found
 
 
+def reason_text(c, with_icon=True):
+    """Return the colored reason of the candidate, with an icon for its kind."""
+    if not c["default"]:
+        kind, color = "warn", YELLOW
+    else:
+        kind = "pr" if c["reason"].startswith("PR") else "merged"
+        color = GREEN
+    if not with_icon:
+        return style(f"({c['reason']})", color)
+    return style(icon(kind) + c["reason"], color)
+
+
+def show(found):
+    """Print the candidates as aligned columns, cut to the terminal width."""
+    width = shutil.get_terminal_size().columns
+    w_branch = min(max(len(c["branch"]) for c in found), 40)
+    w_reason = max(len(c["reason"]) for c in found) + ICON_WIDTH
+    w_date = max(len(c["date"]) for c in found)
+    for c in found:
+        pad = " " * (w_reason - len(c["reason"]) - ICON_WIDTH)
+        line = (
+            f"  {style(c['branch'].ljust(w_branch), BOLD)}"
+            f"  {reason_text(c)}{pad}"
+            f"  {style(c['date'].ljust(w_date), DIM)}"
+        )
+        room = width - (2 + w_branch + 2 + w_reason + 2 + w_date + 2)
+        subject = c["subject"]
+        if len(subject) > room:
+            subject = subject[: max(room - 1, 0)] + "…" if room > 1 else ""
+        print(f"{line}  {subject}".rstrip())
+        if c["worktree"]:
+            print(
+                f"  {' ' * w_branch}  {style(icon('worktree') + c['worktree'], CYAN)}"
+            )
+
+
 def delete(c):
     if c["worktree"]:
         proc = git("worktree", "remove", c["worktree"], check=False)
         if proc.returncode != 0:
             print(proc.stderr.strip(), file=sys.stderr)
-            print(f"Kept {c['branch']}", file=sys.stderr)
+            print(
+                f"  {icon('kept', DIM)}Kept {style(c['branch'], BOLD)}", file=sys.stderr
+            )
             return False
-        print(f"Removed worktree {c['worktree']}")
-    print(git("branch", "-D", c["branch"]).stdout.strip())
+        print(
+            f"  {icon('worktree', CYAN)}Removed worktree {style(c['worktree'], CYAN)}"
+        )
+    sha = git("rev-parse", "--short", c["branch"]).stdout.strip()
+    git("branch", "-D", c["branch"])
+    print(
+        f"  {icon('deleted', RED)}Deleted branch {style(c['branch'], BOLD)}"
+        f" {style(f'(was {sha})', DIM)}"
+    )
     return True
 
 
@@ -297,11 +384,13 @@ class Tickets:
                 None,
             )
             if not transition:
-                print(f"Warning: {key} cannot go to To Accept from {status['name']}")
+                warn(f"{key} cannot go to To Accept from {status['name']}")
                 return
+            status_name = style(f"({status['name']})", DIM)
             prompt = (
-                f'Move {key} "{fields["summary"]}" ({status["name"]})'
-                f" to {transition['to']['name']}? [Y/n] "
+                f"  {icon('jira', BLUE)}Move {style(key, BOLD, BLUE)}"
+                f' "{fields["summary"]}" {status_name}'
+                f" to {style(transition['to']['name'], BOLD)}? {style('[Y/n]', DIM)} "
             )
             try:
                 answer = input(prompt).strip().lower()
@@ -315,9 +404,12 @@ class Tickets:
                 f"/rest/api/3/issue/{key}/transitions",
                 {"transition": {"id": transition["id"]}},
             )
-            print(f"Moved {key} to {transition['to']['name']}")
+            print(
+                f"  {icon('ok', GREEN)}Moved {style(key, BOLD, BLUE)}"
+                f" to {style(transition['to']['name'], GREEN)}"
+            )
         except (RuntimeError, KeyError, TypeError) as e:
-            print(f"Warning: Jira: {e}", file=sys.stderr)
+            warn(f"Jira: {e}")
             if self.me is None:
                 self.enabled = False
 
@@ -328,50 +420,72 @@ def main():
     git("rev-parse", "--git-dir")
 
     if fetch and git_ok("remote", "get-url", "origin"):
-        print("Fetching origin...")
+        print(f"{icon('fetch', BLUE)}{style('Fetching origin...', DIM)}")
         if not git_ok("fetch", "--prune", "--quiet", "origin"):
-            print("Warning: could not fetch origin", file=sys.stderr)
+            warn("could not fetch origin")
 
     base = find_base(base)
     prs = merged_prs() if use_gh else {}
     found = candidates(base, prs)
     if not found:
-        print(f"No merged branch in {base}")
+        print(f"{icon('ok', GREEN)}No merged branch in {style(base, BOLD)}")
         return
 
-    for c in found:
-        print(f"  {c['branch']:<40} {c['date']:<14} {c['subject']} ({c['reason']})")
+    count = f"{len(found)} branch" + ("es" if len(found) > 1 else "")
+    print(
+        f"{icon('branch', BLUE)}{style(count, BOLD)} to delete, base {style(base, BOLD)}"
+    )
+    show(found)
     print()
     if not yes:
+
+        def key(k):
+            return style(k, BOLD, CYAN)
+
         print(
-            "Answers: y = delete, n = keep, "
-            "a = delete this and all the next merged branches, q = quit"
+            style("Answers: ", DIM) + f"{key('y')} = delete, {key('n')} = keep, "
+            f"{key('a')} = delete this and all the next merged branches, "
+            f"{key('q')} = quit"
         )
 
     delete_all = yes
+    deleted = 0
     for c in found:
         if delete_all and c["default"]:
             if delete(c):
+                deleted += 1
                 tickets.offer(c["branch"])
             continue
         if yes:
-            print(f"Kept {c['branch']} ({c['reason']})")
+            print(
+                f"  {icon('kept', DIM)}Kept {style(c['branch'], BOLD)} {reason_text(c, False)}"
+            )
             continue
         hint = "[Y/n/a/q]" if c["default"] else "[y/N/q]"
         try:
             answer = (
-                input(f"Delete {c['branch']} ({c['reason']})? {hint} ").strip().lower()
+                input(
+                    f"{icon('ask', CYAN)}Delete {style(c['branch'], BOLD)}"
+                    f" {reason_text(c, False)}? {style(hint, DIM)} "
+                )
+                .strip()
+                .lower()
             )
         except EOFError:
+            print()
             break
         answer = answer or ("y" if c["default"] else "n")
         if answer.startswith("a"):
             delete_all = True
         if answer[0] in "ya":
             if delete(c):
+                deleted += 1
                 tickets.offer(c["branch"])
         elif answer.startswith("q"):
             break
+
+    print()
+    print(f"{icon('ok', GREEN)}Deleted {style(str(deleted), BOLD, GREEN)} of {count}")
 
 
 if __name__ == "__main__":

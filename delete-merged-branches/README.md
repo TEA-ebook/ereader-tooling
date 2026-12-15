@@ -48,5 +48,7 @@ export JIRA_TOKEN=...   # https://id.atlassian.com/manage-profile/security/api-t
 
 - The script never proposes `main`, `master`, `develop`, the base branch, or a branch checked out in the current or the main worktree.
 - If the branch is checked out in another worktree (for example made by `wtp`), the script removes the worktree first. If the worktree has local changes, `git worktree remove` fails and the script keeps the worktree and the branch.
-- The script deletes with `git branch -D`, because `git branch -d` refuses squash-merged branches. Git prints the last commit of each deleted branch (`Deleted branch x (was 1a2b3c4).`). To restore a branch: `git branch x 1a2b3c4`.
+- The script deletes with `git branch -D`, because `git branch -d` refuses squash-merged branches. The script prints the last commit of each deleted branch (`Deleted branch x (was 1a2b3c4)`). To restore a branch: `git branch x 1a2b3c4`.
+- If the output goes to a terminal, it has colors. To remove the colors, set `NO_COLOR=1`.
+- To add [Nerd Font](https://www.nerdfonts.com/) icons to the output, set `NERD_FONT=1`. Your terminal font must be a Nerd Font.
 - Requires `python3` and `git`. `gh` is optional, but recommended.
