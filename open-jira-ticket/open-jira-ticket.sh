@@ -14,6 +14,8 @@
 #
 # With --confirm, the dialog is always shown. If the clipboard (needs xclip)
 # contains a ticket, the dialog is prefilled with its key.
+#
+# The ticket opens with xdg-open, else brave-browser, firefox or google-chrome.
 
 BASE_URL="https://tea-ebook.atlassian.net/browse"
 DEFAULT_PROJECT="LIS"
