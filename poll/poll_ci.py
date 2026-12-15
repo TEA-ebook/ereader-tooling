@@ -37,6 +37,8 @@ Usage:
   run), and a check whose commit no longer matches the PR head is flagged
   as stale. PR lookups are best-effort and skipped when gh is unavailable.
 
+Requires: requests, git (gh, fzf and espeak-ng optional)
+
 Required env vars:
   AZURE_ORG          organisation name  (e.g. "myorg" from dev.azure.com/myorg)
   AZURE_PROJECT      project name
