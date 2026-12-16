@@ -18,6 +18,8 @@ Create `JIRA_TOKEN` with "Create API token", not with "Create API token with sco
 Jira rejects a scoped token on `tea-ebook.atlassian.net` with HTTP 401 (`Client must be authenticated to access this resource`).
 The token has the permissions of your Jira account.
 
+Requires Python 3 (standard library only) on Linux or macOS, because the script uses `readline`.
+
 Options: `-t`/`--track` (`Maintenance`, `Feature`, `Service` or `1`-`3`), `--now` (the work ends now), `--date YYYY-MM-DD`, `--at HH:MM`, `-m COMMENT`, `-n` (dry run), `-f` (accept a bucket title that does not start with "Bucket" or "[URGENCE]"), `-y` (do not ask for the final confirmation).
 If you do not give `--now` or `--date`, the script asks for the day of the work. Press Enter to use today.
 You cannot use `--now` with `--date` or `--at`.

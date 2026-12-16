@@ -8,7 +8,7 @@ open-jira-ticket [--confirm]
 
 1. The script reads the selected text (X11 primary selection, with `xclip`).
 2. If the selection is not a ticket, a dialog asks for one. The script uses `zenity`, then `kdialog`, then `xterm`.
-3. The script opens `https://tea-ebook.atlassian.net/browse/<KEY>` in the browser.
+3. The script opens `https://tea-ebook.atlassian.net/browse/<KEY>` with `xdg-open`. If `xdg-open` is not installed, it uses `brave-browser`, `firefox` or `google-chrome`.
 
 With `--confirm`, the script always shows the dialog and does not read the selected text. If the clipboard contains a ticket, the dialog shows its key. Press Enter to open it, or type a different ticket.
 

@@ -40,6 +40,8 @@ Usage:
   Example: logging 1h on LIS-123 at 16:30 creates a worklog from 15:30 to
   16:30 on LIS-123 and reduces the bucket's remaining estimate by 1h.
 
+Requires: Python 3 standard library only (readline: Linux or macOS)
+
 Required env vars:
   JIRA_USER   your Atlassian account email
   JIRA_TOKEN  your Atlassian API token, created with "Create API token"

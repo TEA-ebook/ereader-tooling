@@ -3,15 +3,17 @@ Aims to regroup useful personal tooling to share with e-reader team
 
 ## Install
 
-Symlink the tool scripts into a folder in your `PATH`. Each link has the name of its tool folder (for example `poll` runs `poll/poll_ci.py`):
+Install [uv](https://docs.astral.sh/uv/) first. Then install the tools into a folder in your `PATH`. Each tool has the name of its tool folder (for example `poll` runs `poll/poll_ci.py`):
 
 ```sh
-./setup.sh           # links in ~/.local/bin
-./setup.sh ~/bin     # links in another folder
-./setup.sh -u        # remove the links
+./setup.sh           # install in ~/.local/bin
+./setup.sh ~/bin     # install in another folder
+./setup.sh -u        # remove the tools
 ```
 
-Existing files that are not symlinks are not overwritten. Run the script again after you add a tool.
+The script runs `uv sync` to make the repo virtual environment (`.venv`) from `pyproject.toml` and `uv.lock`. Each shell tool is a symlink. Each Python tool is a small wrapper script that runs the tool with `.venv`. Thus a Python tool works in a folder that has its own virtual environment.
+
+The script does not overwrite an existing file that is not one of its symlinks or wrappers. Run the script again after you add a tool or a dependency.
 
 ## Contribute
 
