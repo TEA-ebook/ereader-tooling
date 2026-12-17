@@ -49,6 +49,7 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 
 PROTECTED = {"main", "master", "develop"}
 GH_PR_LIMIT = 500
@@ -163,16 +164,15 @@ def worktrees():
     return by_branch, main, current
 
 
-def merged_prs():
-    """Return {head branch: [pull requests]} of the merged GitHub pull requests.
+def start_merged_prs():
+    """Start to get the merged GitHub pull requests, in the background.
 
-    Best effort: an empty dict when gh is missing, not logged in, or when the
-    repo is not on GitHub.
+    Return the gh process, or None when gh is missing.
     """
     if not shutil.which("gh"):
-        return {}
+        return None
     try:
-        proc = subprocess.run(
+        return subprocess.Popen(
             [
                 "gh",
                 "pr",
@@ -184,12 +184,31 @@ def merged_prs():
                 "--json",
                 "number,headRefName,headRefOid,baseRefName",
             ],
-            capture_output=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL,
             text=True,
-            timeout=30,
         )
-        prs = json.loads(proc.stdout) if proc.returncode == 0 else []
-    except (OSError, subprocess.SubprocessError, json.JSONDecodeError):
+    except OSError:
+        return None
+
+
+def merged_prs(proc):
+    """Return {head branch: [pull requests]} of the merged GitHub pull requests.
+
+    Best effort: an empty dict when gh is missing, not logged in, or when the
+    repo is not on GitHub.
+    """
+    if proc is None:
+        return {}
+    try:
+        out, _ = proc.communicate(timeout=30)
+        prs = json.loads(out) if proc.returncode == 0 else []
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.communicate()
+        return {}
+    except json.JSONDecodeError:
         return {}
     by_head = {}
     for pr in prs:
@@ -242,13 +261,23 @@ def candidates(base, prs):
     refs = git(
         "for-each-ref", "--sort=committerdate", f"--format={fmt}", "refs/heads"
     ).stdout
-    found = []
+    todo = []
     for line in refs.splitlines():
         branch, track, date, subject = line.split(SEP, 3)
         folder = by_worktree.get(branch)
         if branch in skip or (folder and folder in (main_wt, current_wt)):
             continue
-        reason = git_merge_kind(branch, base) or pr_merge_kind(branch, prs)
+        todo.append((branch, track, date, subject, folder))
+    if not todo:
+        return []
+    count = f"{len(todo)} branch" + ("es" if len(todo) > 1 else "")
+    print(f"{icon('branch', BLUE)}{style(f'Checking {count}...', DIM)}")
+    # git cherry is slow in a big repo: check the branches in parallel
+    with ThreadPoolExecutor(max_workers=os.cpu_count() or 4) as pool:
+        kinds = list(pool.map(lambda t: git_merge_kind(t[0], base), todo))
+    found = []
+    for (branch, track, date, subject, folder), kind in zip(todo, kinds, strict=True):
+        reason = kind or pr_merge_kind(branch, prs)
         default = True
         if not reason:
             if track != "[gone]":
@@ -418,6 +447,8 @@ def main():
     fetch, use_gh, use_jira, yes, base = parse_args(sys.argv[1:])
     tickets = Tickets(use_jira)
     git("rev-parse", "--git-dir")
+    # gh asks GitHub, not the local repo: it can run during the fetch
+    gh = start_merged_prs() if use_gh else None
 
     if fetch and git_ok("remote", "get-url", "origin"):
         print(f"{icon('fetch', BLUE)}{style('Fetching origin...', DIM)}")
@@ -425,7 +456,7 @@ def main():
             warn("could not fetch origin")
 
     base = find_base(base)
-    prs = merged_prs() if use_gh else {}
+    prs = merged_prs(gh)
     found = candidates(base, prs)
     if not found:
         print(f"{icon('ok', GREEN)}No merged branch in {style(base, BOLD)}")
