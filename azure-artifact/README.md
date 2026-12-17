@@ -21,6 +21,18 @@ If [`fzf`](https://github.com/junegunn/fzf) is installed, the script uses it to 
 
 The script writes each file into the output folder (default: `.`) with the name of the file only. It writes to `<name>.part` first, and renames the file when the download is complete. If a file exists, the script asks before the first download: `o` (overwrite), `r` (rename) or `c` (cancel, do not download this file). For rename, type a new name, or push Enter to use `<name>-1`. Without a terminal, the script stops with an error if a file exists. Some artifacts are not containers (for example pipeline artifacts). For these artifacts, the script can only download the full zip.
 
+## SDK toolchains
+
+The `Firmware` pipeline does not build the SDK. The `SDK` pipeline builds it, with one artifact for each device: `sdk-vivlio-one`, `sdk-vivlio-mt8113`, `sdk-vivlio-sun8iw15p1` and `sdk-vivlio-imx6sl`. The toolchain installer is the `.sh` file in the artifact (about 1.5 GiB).
+
+```sh
+azure-artifact -p SDK --list                        # list the SDK runs
+azure-artifact -p SDK                               # select a run, a device artifact, then the .sh file
+azure-artifact -p SDK --latest -a sdk-vivlio-one    # use the newest run, then select the .sh file
+```
+
+A run of the `SDK` pipeline does not always build all the devices. If the run has no artifact for your device, the script stops with an error and shows the artifacts of the run. In this case, select an older run.
+
 ## Configuration
 
 Run `az login` once. The script gets its token from the Azure CLI session.

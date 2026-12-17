@@ -8,6 +8,7 @@ instead of pulling the complete zip.
 Interactive use (pick a run, an artifact, then the files):
 
     azure-artifact
+    azure-artifact -p SDK --latest -a sdk-vivlio-one  # SDK toolchain
 
 Non-interactive use:
 
