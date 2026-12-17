@@ -13,7 +13,7 @@ delete-merged-branches --no-jira  # do not offer to move the Jira tickets
 
 1. The script runs `git fetch --prune origin`.
 2. It shows the branches to delete, with the date and subject of their last commit.
-3. It asks for each branch: `y` (delete), `n` (keep), `a` (delete this branch and all the next merged branches) or `q` (quit).
+3. It asks for each branch: `y` (delete), `n` (keep) or `q` (quit).
    With `-y` (`--yes`), it deletes all the branches whose default answer is yes, without asking. It keeps the `upstream gone, NOT merged` branches.
 
 A branch is proposed if one of these is true. The script checks git first, then GitHub:
