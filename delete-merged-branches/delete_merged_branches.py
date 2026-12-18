@@ -444,14 +444,12 @@ def main():
 
         print(
             style("Answers: ", DIM) + f"{key('y')} = delete, {key('n')} = keep, "
-            f"{key('a')} = delete this and all the next merged branches, "
             f"{key('q')} = quit"
         )
 
-    delete_all = yes
     deleted = 0
     for c in found:
-        if delete_all and c["default"]:
+        if yes and c["default"]:
             if delete(c):
                 deleted += 1
                 tickets.offer(c["branch"])
@@ -461,7 +459,7 @@ def main():
                 f"  {icon('kept', DIM)}Kept {style(c['branch'], BOLD)} {reason_text(c, False)}"
             )
             continue
-        hint = "[Y/n/a/q]" if c["default"] else "[y/N/q]"
+        hint = "[Y/n/q]" if c["default"] else "[y/N/q]"
         try:
             answer = (
                 input(
@@ -475,9 +473,7 @@ def main():
             print()
             break
         answer = answer or ("y" if c["default"] else "n")
-        if answer.startswith("a"):
-            delete_all = True
-        if answer[0] in "ya":
+        if answer.startswith("y"):
             if delete(c):
                 deleted += 1
                 tickets.offer(c["branch"])
