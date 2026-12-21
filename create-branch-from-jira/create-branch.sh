@@ -1,8 +1,9 @@
 #!/bin/bash
 # Create and check out a git branch named after a Jira ticket:
 #   <type>/<PROJECT>-<id>-<slugified-summary>
-# The type comes from the ticket labels (feature, bugfix, hotfix, refacto, misc),
-# then from the issue type. If neither matches, you pick it (fzf if available).
+# The script first shows the ticket key, summary, issue type and labels.
+# Then you pick the type (fzf if available). The default comes from the ticket
+# labels (feature, bugfix, hotfix, refacto, misc), then from the issue type.
 # Then it offers to assign the ticket to you and move it to "In progress".
 # If another person is assigned, you override, keep them, or cancel.
 #
@@ -41,13 +42,23 @@ extract_key() {
   return 1
 }
 
+# Ask for the branch type. $1 is the default type (can be empty).
 pick_type() {
+  local default="$1" t
   if command -v fzf &>/dev/null; then
-    echo "$TYPES" | tr ' ' '\n' | fzf --prompt="Branch type: " --height=7
+    # fzf selects the first line, so put the default first
+    {
+      [ -n "$default" ] && echo "$default"
+      echo "$TYPES" | tr ' ' '\n' | grep -vxF "$default"
+    } | fzf --prompt="Branch type: " --height=7
   else
-    echo "Select branch type:" >&2
-    select t in $TYPES; do
-      [ -n "$t" ] && echo "$t" && return
+    while true; do
+      read -r -e -p "Branch type (${TYPES// /, }): " -i "$default" t
+      if echo " $TYPES " | grep -qF " $t "; then
+        echo "$t"
+        return
+      fi
+      echo "Unknown branch type: $t" >&2
     done
   fi
 }
@@ -90,9 +101,16 @@ if [ -z "$TITLE" ]; then
   exit 1
 fi
 
-# 1. Labels take priority
+LABELS=$(echo "$RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print(' '.join(d['fields'].get('labels', [])))" 2>/dev/null)
+ISSUETYPE=$(echo "$RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['fields']['issuetype']['name'])" 2>/dev/null)
+
+# Show the ticket before the type and folder prompts
+echo "${ISSUE_KEY}: ${TITLE}"
+echo "  Issue type: ${ISSUETYPE:-none}, labels: ${LABELS:-none}"
+
+# Default type: 1. labels take priority
 TYPE=""
-LABELS=$(echo "$RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print(' '.join(d['fields'].get('labels', [])))" 2>/dev/null | tr '[:upper:]' '[:lower:]')
+LABELS=$(echo "$LABELS" | tr '[:upper:]' '[:lower:]')
 for t in $TYPES; do
   if echo "$LABELS" | grep -qw "$t"; then
     TYPE="$t"
@@ -102,8 +120,7 @@ done
 
 # 2. Fall back to issue type mapping
 if [ -z "$TYPE" ]; then
-  ISSUETYPE=$(echo "$RESPONSE" | python3 -c "import sys,json; d=json.load(sys.stdin); print(d['fields']['issuetype']['name'].lower())" 2>/dev/null)
-  case "$ISSUETYPE" in
+  case "$(echo "$ISSUETYPE" | tr '[:upper:]' '[:lower:]')" in
     bug) TYPE="bugfix" ;;
     story | "new feature" | improvement | epic) TYPE="feature" ;;
     hotfix) TYPE="hotfix" ;;
@@ -112,10 +129,8 @@ if [ -z "$TYPE" ]; then
   esac
 fi
 
-if [ -z "$TYPE" ]; then
-  TYPE=$(pick_type)
-  [ -z "$TYPE" ] && exit 1
-fi
+TYPE=$(pick_type "$TYPE")
+[ -z "$TYPE" ] && exit 1
 
 # Slugify: drop text in parentheses, transliterate accents (é -> e),
 # keep only [a-z0-9], collapse dashes, cap the length
