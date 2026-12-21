@@ -14,7 +14,7 @@ delete-merged-branches --no-jira  # do not offer to move the Jira tickets
 1. The script runs `git fetch --prune origin`.
 2. It shows the branches to delete, with the date and subject of their last commit.
 3. It asks for each branch: `y` (delete), `n` (keep) or `q` (quit).
-   With `-y` (`--yes`), it deletes all the branches whose default answer is yes, without asking. It keeps the `upstream gone, NOT merged` branches.
+   With `-y` (`--yes`), it deletes all the branches whose default answer is yes, without asking. It keeps the other branches.
 
 A branch is proposed if one of these is true. The script checks git first, then GitHub:
 
@@ -27,6 +27,12 @@ A branch is proposed if one of these is true. The script checks git first, then 
 | `upstream gone, NOT merged` | The remote branch was deleted, but the script did not find the changes in the base branch. Look at the branch before you delete it. | no |
 
 - The GitHub check uses the [`gh`](https://cli.github.com/) CLI (`gh pr list --state merged`, one request). It finds squash merges that git cannot see, for example when the pull request had conflicts or the base branch changed the same lines later. If `gh` is not installed or not logged in (`gh auth login`), the script uses git only.
+
+If a branch has one of these warnings, the default answer is no, also for a merged branch:
+
+- `N unpushed commits`: the branch has commits that are not on its upstream. If the branch has no upstream, the script counts the commits that are on no remote branch. The script does not do this check if the upstream was deleted.
+- `uncommitted changes`: the worktree of the branch has modified or untracked files. If you answer `y`, the script removes the worktree with `--force`. You lose these changes.
+
 ## Jira tickets
 
 After the script deletes a branch, it can move the Jira ticket of the branch to "To Accept". It asks first (`[Y/n]`), also with `-y`. It asks only if all of these are true:
@@ -47,8 +53,9 @@ export JIRA_TOKEN=...   # https://id.atlassian.com/manage-profile/security/api-t
 ## Notes
 
 - The script never proposes `main`, `master`, `develop`, the base branch, or a branch checked out in the current or the main worktree.
-- If the branch is checked out in another worktree (for example made by `wtp`), the script removes the worktree first. If the worktree has local changes, `git worktree remove` fails and the script keeps the worktree and the branch.
+- If the branch is checked out in another worktree, the script removes the worktree first. If [`wtp`](https://github.com/satococoa/wtp) is installed and manages the worktree, the script uses `wtp remove`. Else it uses `git worktree remove`.
+- git refuses to remove a worktree with submodules, also if the worktree is clean. For such a worktree, the script adds `--force`. `git status` shows the changes in the submodules, so the `uncommitted changes` warning includes them.
 - The script deletes with `git branch -D`, because `git branch -d` refuses squash-merged branches. The script prints the last commit of each deleted branch (`Deleted branch x (was 1a2b3c4)`). To restore a branch: `git branch x 1a2b3c4`.
 - If the output goes to a terminal, it has colors. To remove the colors, set `NO_COLOR=1`.
 - To add [Nerd Font](https://www.nerdfonts.com/) icons to the output, set `NERD_FONT=1`. Your terminal font must be a Nerd Font.
-- Requires `python3` and `git`. `gh` is optional, but recommended.
+- Requires `python3` and `git`. `gh` and `wtp` are optional.

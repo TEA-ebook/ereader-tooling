@@ -24,8 +24,13 @@ later. It is skipped when gh is not available.
 Branches whose upstream was deleted on the remote, but that are not found
 merged, are also proposed, with "no" as the default answer.
 
-A branch checked out in another worktree (for example made by wtp) is deleted
-with its worktree. A worktree with local changes is kept, and so is its branch.
+A branch checked out in another worktree is deleted with its worktree. If wtp
+is installed and manages the worktree, `wtp remove` removes it, else
+`git worktree remove`.
+
+A branch gets a warning, and "no" as the default answer, if it has commits
+that are not pushed, or if its worktree has uncommitted changes. -y keeps it.
+If you answer yes, the worktree is removed with its changes (--force).
 
 After a branch is deleted, if its name has a Jira issue key (LIS-1234), the
 ticket is assigned to you, and its status is "In Progress" or "Code Review",
@@ -164,6 +169,30 @@ def worktrees():
     return by_branch, main, current
 
 
+def has_remote():
+    return bool(git("remote", check=False).stdout.strip())
+
+
+def warnings(branch, track, folder, remote):
+    """Return the warnings of the branch: unpushed commits, uncommitted changes."""
+    found = []
+    if remote and track != "[gone]":
+        ahead = re.search(r"ahead (\d+)", track)
+        if ahead:
+            count = int(ahead.group(1))
+        elif not git_ok("rev-parse", "--verify", "--quiet", f"{branch}@{{upstream}}"):
+            # Never pushed: count the commits that are on no remote branch
+            proc = git("rev-list", "--count", branch, "--not", "--remotes", check=False)
+            count = int(proc.stdout.strip() or 0)
+        else:
+            count = 0
+        if count:
+            found.append(f"{count} unpushed commit" + ("s" if count > 1 else ""))
+    if folder and git("-C", folder, "status", "--porcelain", check=False).stdout:
+        found.append("uncommitted changes")
+    return found
+
+
 def start_merged_prs():
     """Start to get the merged GitHub pull requests, in the background.
 
@@ -249,6 +278,7 @@ def pr_merge_kind(branch, prs):
 
 def candidates(base, prs):
     by_worktree, main_wt, current_wt = worktrees()
+    remote = has_remote()
     skip = PROTECTED | {base.removeprefix("origin/")}
     fmt = SEP.join(
         [
@@ -278,33 +308,43 @@ def candidates(base, prs):
     found = []
     for (branch, track, date, subject, folder), kind in zip(todo, kinds, strict=True):
         reason = kind or pr_merge_kind(branch, prs)
-        default = True
-        if not reason:
+        merged = bool(reason)
+        if not merged:
             if track != "[gone]":
                 continue
-            reason, default = "upstream gone, NOT merged", False
+            reason = "upstream gone, NOT merged"
+        warns = warnings(branch, track, folder, remote)
         found.append(
             {
                 "branch": branch,
                 "date": date,
                 "subject": subject,
                 "reason": reason,
-                "default": default,
+                "merged": merged,
+                "warnings": warns,
+                "default": merged and not warns,
                 "worktree": folder,
+                "dirty": "uncommitted changes" in warns,
             }
         )
     return found
 
 
 def reason_text(c, with_icon=True):
-    """Return the colored reason of the candidate, with an icon for its kind."""
-    if not c["default"]:
+    """Return the colored reason of the candidate, with an icon for its kind.
+
+    Without the icon, the reason is in parentheses, with the warnings.
+    """
+    if not c["merged"]:
         kind, color = "warn", YELLOW
     else:
         kind = "pr" if c["reason"].startswith("PR") else "merged"
         color = GREEN
     if not with_icon:
-        return style(f"({c['reason']})", color)
+        text = style(f"({c['reason']})", color)
+        if c["warnings"]:
+            text += " " + style(", ".join(c["warnings"]), YELLOW)
+        return text
     return style(icon(kind) + c["reason"], color)
 
 
@@ -326,17 +366,51 @@ def show(found):
         if len(subject) > room:
             subject = subject[: max(room - 1, 0)] + "…" if room > 1 else ""
         print(f"{line}  {subject}".rstrip())
+        indent = f"  {' ' * w_branch}  "
+        for w in c["warnings"]:
+            print(f"{indent}{style(icon('warn') + w, YELLOW)}")
         if c["worktree"]:
             print(
                 f"  {' ' * w_branch}  {style(icon('worktree') + c['worktree'], CYAN)}"
             )
 
 
+def wtp_name(c):
+    """Return the wtp name of the worktree of the candidate, or None.
+
+    wtp knows a worktree by its folder relative to its base_dir, or by its
+    branch. It does not know the worktrees made outside its base_dir.
+    """
+    if not shutil.which("wtp"):
+        return None
+    proc = subprocess.run(["wtp", "cd", c["branch"]], capture_output=True, text=True)
+    path = proc.stdout.strip()
+    if proc.returncode != 0 or not path:
+        return None
+    if os.path.realpath(path) != os.path.realpath(c["worktree"]):
+        return None
+    return c["branch"]
+
+
+def remove_worktree(c):
+    # git refuses to remove a worktree with submodules without --force, also
+    # when it is clean. git status shows the changes in the submodules, so a
+    # clean worktree loses nothing.
+    has_submodules = os.path.exists(os.path.join(c["worktree"], ".gitmodules"))
+    force = ["--force"] if c["dirty"] or has_submodules else []
+    name = wtp_name(c)
+    if name:
+        return subprocess.run(
+            ["wtp", "remove", *force, name], capture_output=True, text=True
+        )
+    return git("worktree", "remove", *force, c["worktree"], check=False)
+
+
 def delete(c):
     if c["worktree"]:
-        proc = git("worktree", "remove", c["worktree"], check=False)
+        proc = remove_worktree(c)
         if proc.returncode != 0:
-            print(proc.stderr.strip(), file=sys.stderr)
+            print((proc.stderr or proc.stdout).strip(), file=sys.stderr)
             print(
                 f"  {icon('kept', DIM)}Kept {style(c['branch'], BOLD)}", file=sys.stderr
             )
