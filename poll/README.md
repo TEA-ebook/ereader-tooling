@@ -12,6 +12,8 @@ poll -l         # browse task logs (fzf or menu) when the build completes
 
 The status shows the URL of the build in Azure DevOps, so you can open it in a browser. While the build runs, type `l` + Enter to browse task logs. Failing task log tails are printed automatically. If `gh` is authenticated, the script also flags a conflicting or stale pull request.
 
+In a terminal, the script reports its activity with [OSC 7501](https://www.superlogical.com/rex/docs/build/program-status) escape sequences. Rex shows the state of the build, the number of completed jobs and the progress. Other terminals ignore the sequences. The final state is `done` if the exit code is `0`, `error` if the build fails or is canceled, and `idle` if you press Ctrl-C.
+
 Requires Python 3 with `requests` (`setup.sh` installs it in the repo virtual environment), `git`, and these env vars:
 
 | Variable            | Description                                                  |
