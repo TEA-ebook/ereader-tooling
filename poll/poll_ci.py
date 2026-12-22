@@ -37,6 +37,10 @@ Usage:
   run), and a check whose commit no longer matches the PR head is flagged
   as stale. PR lookups are best-effort and skipped when gh is unavailable.
 
+  In a terminal, the script reports its activity (state, message, progress)
+  with OSC 7501 escape sequences. Rex shows them; other terminals ignore
+  them. Protocol: https://www.superlogical.com/rex/docs/build/program-status
+
 Requires: requests, git (gh, fzf and espeak-ng optional)
 
 Required env vars:
@@ -52,6 +56,7 @@ Optional:
                       to appear before falling back to "latest queued" (default: 60)
 """
 
+import base64
 import json
 import os
 import re
@@ -79,7 +84,19 @@ else:
     RED = GREEN = YELLOW = CYAN = BOLD = DIM = RESET = ""
 
 
+def report_activity(state, msg, progress=None):
+    """Report the program status to the terminal (OSC 7501)."""
+    if not sys.stdout.isatty():
+        return
+    # A control character in the message voids the whole report.
+    encoded = base64.b64encode(" ".join(msg.split()).encode()).decode()
+    extra = "" if progress is None else f":progress={progress}"
+    sys.stdout.write(f"\033]7501;state={state}:app=poll:msg={encoded}{extra}\033\\")
+    sys.stdout.flush()
+
+
 def die(msg):
+    report_activity("error", msg.splitlines()[0])
     print(f"{RED}error:{RESET} {msg}", file=sys.stderr)
     sys.exit(1)
 
@@ -618,10 +635,53 @@ def dump_logs(build_id, timeline, failed_only):
         print("\n".join(lines[-LOG_TAIL:]))
 
 
+# ── activity ──────────────────────────────────────────────────────────────────
+def build_progress(records):
+    """Return (completed jobs, total jobs, percentage or None).
+
+    Azure lists the tasks of a job only when the job starts, so a plain task
+    count would go backwards. Each job has the same weight instead, and a
+    running job counts for its share of completed tasks.
+    """
+    jobs = [r for r in records if r.get("type") == "Job"]
+    if not jobs:
+        return 0, 0, None
+    completed = 0
+    total = 0.0
+    for job in jobs:
+        if job.get("state") == "completed":
+            completed += 1
+            total += 1
+            continue
+        tasks = [
+            r
+            for r in records
+            if r.get("type") == "Task" and r.get("parentId") == job["id"]
+        ]
+        if tasks:
+            total += sum(t.get("state") == "completed" for t in tasks) / len(tasks)
+    return completed, len(jobs), int(total * 100 / len(jobs))
+
+
+def report_build(build_number, status, result, records, note=""):
+    if status == "completed":
+        # Same split as the exit code: "done" for 0, "error" for the others.
+        state = "done" if result in ("succeeded", "partiallySucceeded") else "error"
+        label = "partially succeeded" if result == "partiallySucceeded" else result
+        report_activity(state, f"Build {build_number} {label}{note}")
+    elif status == "notStarted":
+        report_activity("working", f"Build {build_number} queued")
+    else:
+        completed, total, progress = build_progress(records)
+        jobs = f": {completed}/{total} jobs done" if total else ""
+        report_activity("working", f"Build {build_number} running{jobs}", progress)
+
+
 # ── poll loop ─────────────────────────────────────────────────────────────────
 def main():
     repo_path, show_logs, rest = parse_args(sys.argv[1:])
     arg = rest[0] if rest else ""
+    report_activity("working", "Looking for a build")
     build_id = resolve_build_id(repo_path, arg)
 
     info(f"Watching build {BOLD}#{build_id}{RESET}")
@@ -728,6 +788,11 @@ def main():
             subprocess.run(["tput", "clear"])
         print("\n".join(out))
 
+        conflict_note = (
+            ", but the pull request conflicts" if pr_is_conflicting(pr) else ""
+        )
+        report_build(build_number, status, result, records, conflict_note)
+
         if status == "completed":
             if result in ("failed", "partiallySucceeded"):
                 dump_logs(build_id, timeline, True)
@@ -738,9 +803,6 @@ def main():
                 else:
                     print("--logs ignored: not running in a terminal", file=sys.stderr)
 
-            conflict_note = (
-                ", but the pull request conflicts" if pr_is_conflicting(pr) else ""
-            )
             if result == "succeeded":
                 speak("Build succeeded" + conflict_note)
                 sys.exit(0)
@@ -788,6 +850,7 @@ if __name__ == "__main__":
         main()
     except KeyboardInterrupt:
         print()
+        report_activity("idle", "Cancelled")
         sys.exit(130)
     except requests.RequestException as exc:
         die(f"HTTP request failed: {exc}")
