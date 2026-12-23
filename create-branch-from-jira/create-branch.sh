@@ -9,7 +9,8 @@
 #
 # If wtp (https://github.com/satococoa/wtp) is installed, the branch is created
 # in a new worktree instead of being checked out in place. You pick the worktree
-# folder name (default: the issue key), and a new shell opens in that folder.
+# folder name (default: the issue key). At the end, the script shows the
+# "wtp cd" command to go to that folder.
 #
 # Usage: create-branch.sh <ticket-id>
 #   ticket-id: 1234 (LIS project), any issue key such as BNB-1234 or RDR-1234,
@@ -166,13 +167,9 @@ else
   git checkout -b "$BRANCH" || exit 1
 fi
 
-# Exit, or with wtp open a shell in the new worktree.
-# A script cannot change the directory of its caller, so open a new shell there.
+# Exit. With wtp, first show how to go to the new worktree.
 finish() {
-  if [ -n "$WORKTREE" ]; then
-    echo "Opening a shell in $WORKTREE (exit to go back)"
-    cd "$WORKTREE" && exec "${SHELL:-bash}"
-  fi
+  [ -n "$WORKTREE" ] && echo "Worktree ready, go to it with: wtp cd $FOLDER"
   exit 0
 }
 

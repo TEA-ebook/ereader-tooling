@@ -25,8 +25,7 @@ create-branch-from-jira https://tea-ebook.atlassian.net/browse/RDR-7
 
 - If [`wtp`](https://github.com/satococoa/wtp) is installed, the script creates the branch in a new worktree. It does not check out the branch in the current worktree.
   - The script asks for the worktree folder name, because the branch name can be long. The default is the issue key (`LIS-1234`). The folder is in the `base_dir` of your `.wtp.yml`.
-  - At the end, the script opens a new shell in the worktree. Type `exit` to go back to the previous folder.
-  - Later, use `wtp cd <folder>` to go to the worktree again.
+  - At the end, the script shows the `wtp cd <folder>` command. Use it to go to the worktree.
 
 - Branch name: `<type>/<PROJECT>-<id>-<slug>`. The slug is the ticket summary in lower case. Text in parentheses is removed, accents are removed (`é` -> `e`), and other characters are replaced with `-`. The slug is 60 characters maximum. The script checks the final name with `git check-ref-format`.
 - The type is one of `feature`, `bugfix`, `hotfix`, `refacto`, `misc`. You always select the type with `fzf` (or a prompt if `fzf` is not installed). The script finds the default type in this order:
