@@ -4,6 +4,7 @@
 # The script first shows the ticket key, summary, issue type and labels.
 # Then you pick the type (fzf if available). The default comes from the ticket
 # labels (feature, bugfix, hotfix, refacto, misc), then from the issue type.
+# The ticket summary is saved as the git description of the branch.
 # Then it offers to assign the ticket to you and move it to "In progress".
 # If another person is assigned, you override, keep them, or cancel.
 #
@@ -167,6 +168,10 @@ if command -v wt &>/dev/null; then
 else
   git checkout -b "$BRANCH" || exit 1
 fi
+
+# Save the summary as the branch description, for example for a column of wt list
+git config "branch.${BRANCH}.description" "$TITLE" ||
+  echo "Warning: could not save the description of $BRANCH" >&2
 
 # Exit. With wt, first show how to go to the new worktree.
 finish() {

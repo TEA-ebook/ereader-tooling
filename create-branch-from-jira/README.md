@@ -29,6 +29,13 @@ create-branch-from-jira https://tea-ebook.atlassian.net/browse/RDR-7
   - At the end, the script shows the `wt switch <branch>` command. Use it to go to the worktree. To let `wt` change the folder of your shell, run `wt config shell install` once.
 
 - Branch name: `<type>/<PROJECT>-<id>-<slug>`. The slug is the ticket summary in lower case. Text in parentheses is removed, accents are removed (`é` -> `e`), and other characters are replaced with `-`. The slug is 60 characters maximum. The script checks the final name with `git check-ref-format`.
+- The script saves the ticket summary as the git description of the branch (`branch.<name>.description`). To show it in a column of `wt list`, add these lines to `~/.config/worktrunk/config.toml`:
+
+  ```toml
+  [list.custom-columns.Ticket]
+  template = "{{ git.branch.description | lines | first }}"
+  ```
+
 - The type is one of `feature`, `bugfix`, `hotfix`, `refacto`, `misc`. You always select the type with `fzf` (or a prompt if `fzf` is not installed). The script finds the default type in this order:
   1. A ticket label with the same name as the type.
   2. The issue type:
