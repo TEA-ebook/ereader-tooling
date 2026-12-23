@@ -16,16 +16,17 @@ create-branch-from-jira https://tea-ebook.atlassian.net/browse/LIS-1234
 create-branch-from-jira BNB-42
 create-branch-from-jira https://tea-ebook.atlassian.net/browse/RDR-7
 # -> git checkout -b feature/RDR-7-new-library-view
-#    or, if wtp is installed: a worktree in the folder RDR-7 on that branch
+#    or, if wt is installed: a worktree in the folder RDR-7 on that branch
 ```
 
 - Ticket id: a bare number is a `LIS` ticket. An issue key (`BNB-42`, `RDR-7`) or a browse URL can be of any Jira project. The script does not keep a list of projects.
 
 - The script first shows the ticket key, summary, issue type and labels. Read them before you select the branch type and the worktree folder.
 
-- If [`wtp`](https://github.com/satococoa/wtp) is installed, the script creates the branch in a new worktree. It does not check out the branch in the current worktree.
-  - The script asks for the worktree folder name, because the branch name can be long. The default is the issue key (`LIS-1234`). The folder is in the `base_dir` of your `.wtp.yml`.
-  - At the end, the script shows the `wtp cd <folder>` command. Use it to go to the worktree.
+- If [`wt`](https://worktrunk.dev) (worktrunk) is installed, the script creates the branch in a new worktree. It does not check out the branch in the current worktree.
+  - The script asks for the worktree folder name, because the branch name can be long. The default is the issue key (`LIS-1234`). The folder is in `../worktrees`, next to the main worktree. The script does not use the `worktree-path` of your worktrunk configuration.
+  - The new branch starts from the current commit, not from the default branch.
+  - At the end, the script shows the `wt switch <branch>` command. Use it to go to the worktree. To let `wt` change the folder of your shell, run `wt config shell install` once.
 
 - Branch name: `<type>/<PROJECT>-<id>-<slug>`. The slug is the ticket summary in lower case. Text in parentheses is removed, accents are removed (`é` -> `e`), and other characters are replaced with `-`. The slug is 60 characters maximum. The script checks the final name with `git check-ref-format`.
 - The type is one of `feature`, `bugfix`, `hotfix`, `refacto`, `misc`. You always select the type with `fzf` (or a prompt if `fzf` is not installed). The script finds the default type in this order:
@@ -46,5 +47,5 @@ create-branch-from-jira https://tea-ebook.atlassian.net/browse/RDR-7
     - `o` (override): assign the ticket to you and move it to "En cours".
     - `d` (don't assign): keep the current assignee and move the ticket to "En cours".
     - `c` (cancel, the default): do not change the ticket.
-- Requires `curl`, `python3` and `git`. `fzf` and `wtp` are optional.
+- Requires `curl`, `python3` and `git`. `fzf` and `wt` are optional.
 - The script checks your credentials first, because Jira returns 404 (not 401) for unauthenticated issue requests.

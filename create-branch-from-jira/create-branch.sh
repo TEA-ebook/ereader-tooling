@@ -7,16 +7,16 @@
 # Then it offers to assign the ticket to you and move it to "In progress".
 # If another person is assigned, you override, keep them, or cancel.
 #
-# If wtp (https://github.com/satococoa/wtp) is installed, the branch is created
+# If wt (https://worktrunk.dev) is installed, the branch is created
 # in a new worktree instead of being checked out in place. You pick the worktree
-# folder name (default: the issue key). At the end, the script shows the
-# "wtp cd" command to go to that folder.
+# folder name (default: the issue key). The folder is in ../worktrees, next to the
+# main worktree. At the end, the script shows the "wt switch" command to go there.
 #
 # Usage: create-branch.sh <ticket-id>
 #   ticket-id: 1234 (LIS project), any issue key such as BNB-1234 or RDR-1234,
 #              or a full Jira browse URL
 #
-# Requires: curl, python3, git (fzf and wtp optional)
+# Requires: curl, python3, git (fzf and wt optional)
 # Required env vars:
 #   JIRA_USER   your Atlassian account email
 #   JIRA_TOKEN  your Atlassian API token
@@ -151,25 +151,26 @@ if ! git check-ref-format --branch "$BRANCH" &>/dev/null; then
 fi
 
 WORKTREE=""
-if command -v wtp &>/dev/null; then
+if command -v wt &>/dev/null; then
   if git show-ref --verify --quiet "refs/heads/$BRANCH"; then
     echo "Error: branch $BRANCH already exists" >&2
     exit 1
   fi
   read -r -e -p "Worktree folder: " -i "$ISSUE_KEY" FOLDER
   [ -z "$FOLDER" ] && exit 1
-  # wtp names the folder after the branch, so create the worktree on a branch
-  # named after the folder, then rename the branch
-  wtp add -b "$FOLDER" || exit 1
-  WORKTREE=$(wtp cd "$FOLDER") || exit 1
-  git -C "$WORKTREE" branch -m "$BRANCH" || exit 1
+  # The first entry of the list is the main worktree
+  MAIN_WORKTREE=$(git worktree list --porcelain | sed -n '1s/^worktree //p')
+  WORKTREE="$(dirname "$MAIN_WORKTREE")/worktrees/$FOLDER"
+  # Start from the current commit (@), as git checkout -b does. The wt default is
+  # the default branch.
+  wt switch --create "$BRANCH" --base @ --path "$WORKTREE" --no-cd || exit 1
 else
   git checkout -b "$BRANCH" || exit 1
 fi
 
-# Exit. With wtp, first show how to go to the new worktree.
+# Exit. With wt, first show how to go to the new worktree.
 finish() {
-  [ -n "$WORKTREE" ] && echo "Worktree ready, go to it with: wtp cd $FOLDER"
+  [ -n "$WORKTREE" ] && echo "Worktree ready, go to it with: wt switch $BRANCH"
   exit 0
 }
 

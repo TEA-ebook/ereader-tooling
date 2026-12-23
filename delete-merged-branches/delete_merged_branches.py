@@ -24,7 +24,7 @@ later. It is skipped when gh is not available.
 Branches whose upstream was deleted on the remote, but that are not found
 merged, are also proposed, with "no" as the default answer.
 
-A branch checked out in another worktree (for example made by wtp) is deleted
+A branch checked out in another worktree (for example made by wt) is deleted
 with its worktree. A worktree with local changes is kept, and so is its branch.
 
 After a branch is deleted, if its name has a Jira issue key (LIS-1234), the
