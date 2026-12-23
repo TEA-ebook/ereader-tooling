@@ -6,7 +6,7 @@ Usage:
 
   BASE      branch to compare with (default: origin/HEAD, origin/main, main)
   -y, --yes delete the merged branches without asking. Branches that are
-            not found merged (upstream gone) are kept.
+            not found merged (upstream gone) or have no commit yet are kept.
   -n        do not fetch origin first
   --no-gh   do not ask GitHub for merged pull requests
   --no-jira do not offer to move the Jira tickets to "To Accept"
@@ -22,7 +22,8 @@ git alone cannot see, for example when the base branch changed the same lines
 later. It is skipped when gh is not available.
 
 Branches whose upstream was deleted on the remote, but that are not found
-merged, are also proposed, with "no" as the default answer.
+merged, are also proposed, with "no" as the default answer. So are the branches
+that have no commit yet, for example a branch that you just created.
 
 A branch checked out in another worktree (for example made by wt) is deleted
 with its worktree. A worktree with local changes is kept, and so is its branch.
@@ -30,6 +31,7 @@ with its worktree. A worktree with local changes is kept, and so is its branch.
 After a branch is deleted, if its name has a Jira issue key (LIS-1234), the
 ticket is assigned to you, and its status is "In Progress" or "Code Review",
 the script offers to move the ticket to "To Accept". It asks also with -y.
+It does not ask for a branch that has no commit yet.
 This step is skipped when JIRA_USER or JIRA_TOKEN is not set:
   JIRA_USER   your Atlassian account email
   JIRA_TOKEN  your Atlassian API token
@@ -53,6 +55,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 PROTECTED = {"main", "master", "develop"}
 GH_PR_LIMIT = 500
+NO_COMMIT = "no commit yet"
 SEP = "\x1f"
 
 JIRA_URL = "https://tea-ebook.atlassian.net"
@@ -216,10 +219,33 @@ def merged_prs(proc):
     return by_head
 
 
+def has_no_commit(branch, base):
+    """Return True if a branch that base contains never got a commit of its own.
+
+    The reflog must show no commit made on the branch, and the branch must point
+    to a commit of the first-parent line of base. A branch that was only checked
+    out from the remote also has no commit in its reflog, but after a merge
+    commit it is not on this line. Without a reflog, return False.
+    """
+    log = git(
+        "reflog", "show", "--format=%gs", f"refs/heads/{branch}", "--", check=False
+    ).stdout.splitlines()
+    if not log or any(
+        line.startswith(("commit", "cherry-pick", "revert", "am:")) for line in log
+    ):
+        return False
+    tip = git("rev-parse", f"refs/heads/{branch}").stdout.strip()
+    newer = git(
+        "rev-list", "--first-parent", "--parents", f"{tip}..{base}"
+    ).stdout.splitlines()
+    # The first parent of the oldest newer commit is the branch, if it is on the line
+    return not newer or newer[-1].split()[1:2] == [tip]
+
+
 def git_merge_kind(branch, base):
     """Return how git sees the branch merged into base, or None."""
     if git_ok("merge-base", "--is-ancestor", branch, base):
-        return "merged"
+        return NO_COMMIT if has_no_commit(branch, base) else "merged"
     cherry = git("cherry", base, branch).stdout.splitlines()
     if not any(line.startswith("+") for line in cherry):
         return "rebase merged"
@@ -277,8 +303,11 @@ def candidates(base, prs):
         kinds = list(pool.map(lambda t: git_merge_kind(t[0], base), todo))
     found = []
     for (branch, track, date, subject, folder), kind in zip(todo, kinds, strict=True):
-        reason = kind or pr_merge_kind(branch, prs)
-        default = True
+        if kind == NO_COMMIT:
+            reason = pr_merge_kind(branch, prs) or kind
+        else:
+            reason = kind or pr_merge_kind(branch, prs)
+        default = reason != NO_COMMIT
         if not reason:
             if track != "[gone]":
                 continue
@@ -507,7 +536,8 @@ def main():
         if answer.startswith("y"):
             if delete(c):
                 deleted += 1
-                tickets.offer(c["branch"])
+                if c["reason"] != NO_COMMIT:
+                    tickets.offer(c["branch"])
         elif answer.startswith("q"):
             break
 

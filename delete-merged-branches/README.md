@@ -14,7 +14,7 @@ delete-merged-branches --no-jira  # do not offer to move the Jira tickets
 1. The script runs `git fetch --prune origin`.
 2. It shows the branches to delete, with the date and subject of their last commit.
 3. It asks for each branch: `y` (delete), `n` (keep) or `q` (quit).
-   With `-y` (`--yes`), it deletes all the branches whose default answer is yes, without asking. It keeps the `upstream gone, NOT merged` branches.
+   With `-y` (`--yes`), it deletes all the branches whose default answer is yes, without asking. It keeps the `upstream gone, NOT merged` and `no commit yet` branches.
 
 A branch is proposed if one of these is true. The script checks git first, then GitHub:
 
@@ -24,6 +24,7 @@ A branch is proposed if one of these is true. The script checks git first, then 
 | `rebase merged` | The base branch has all the commits of the branch. | yes |
 | `squash merged` | One commit of the base branch has the full diff of the branch. | yes |
 | `PR #N merged into X` | A merged GitHub pull request has this branch as head, and the local branch has no commit that is not in the pull request. | yes |
+| `no commit yet` | The base branch contains the branch, but the reflog (the local history of the branch) shows no commit on it. For example, you just created the branch. | no |
 | `upstream gone, NOT merged` | The remote branch was deleted, but the script did not find the changes in the base branch. Look at the branch before you delete it. | no |
 
 - The GitHub check uses the [`gh`](https://cli.github.com/) CLI (`gh pr list --state merged`, one request). It finds squash merges that git cannot see, for example when the pull request had conflicts or the base branch changed the same lines later. If `gh` is not installed or not logged in (`gh auth login`), the script uses git only.
@@ -32,6 +33,7 @@ A branch is proposed if one of these is true. The script checks git first, then 
 After the script deletes a branch, it can move the Jira ticket of the branch to "To Accept". It asks first (`[Y/n]`), also with `-y`. It asks only if all of these are true:
 
 - The branch name has an issue key, for example `feature/LIS-1234-reader-crashes` (any project: `LIS`, `BNB`, `RDR`...).
+- The branch is not a `no commit yet` branch.
 - The ticket is assigned to you.
 - The ticket status is "In Progress" or "Code Review".
 
